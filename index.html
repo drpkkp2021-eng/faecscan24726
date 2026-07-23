@@ -1,0 +1,676 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>FACE//ATTEND — ระบบเช็คชื่อด้วยใบหน้า</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;500;600;700&family=Sarabun:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/face-api.js@0.22.2/dist/face-api.min.js"></script>
+<style>
+:root{
+  --bg:#0A0F1C;
+  --surface:#111A2E;
+  --surface2:#16223B;
+  --line:#233252;
+  --mint:#00E5B0;
+  --mint-dim:#00E5B022;
+  --violet:#8B7CFF;
+  --amber:#FFB020;
+  --rose:#FF5470;
+  --text:#E9EEF7;
+  --text-dim:#8C99B4;
+  --radius:14px;
+}
+*{box-sizing:border-box;}
+html,body{margin:0;padding:0;}
+body{
+  background:
+    radial-gradient(circle at 15% -10%, #14213f 0%, transparent 45%),
+    radial-gradient(circle at 90% 10%, #12283a 0%, transparent 40%),
+    var(--bg);
+  color:var(--text);
+  font-family:'Sarabun',sans-serif;
+  min-height:100vh;
+}
+.wrap{max-width:1180px;margin:0 auto;padding:20px 20px 60px;}
+
+/* ===== Header ===== */
+header.top{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:22px;flex-wrap:wrap;}
+.brand{display:flex;align-items:center;gap:12px;}
+.brand .mark{
+  width:42px;height:42px;border-radius:10px;
+  background:linear-gradient(135deg,var(--mint),var(--violet));
+  display:flex;align-items:center;justify-content:center;
+  font-family:'Chakra Petch',sans-serif;font-weight:700;color:#08101f;font-size:18px;
+  box-shadow:0 0 24px var(--mint-dim);
+}
+.brand h1{font-family:'Chakra Petch',sans-serif;font-size:19px;letter-spacing:.5px;margin:0;font-weight:600;}
+.brand p{margin:0;font-size:12px;color:var(--text-dim);font-family:'JetBrains Mono',monospace;letter-spacing:.5px;}
+
+.clock{font-family:'JetBrains Mono',monospace;color:var(--mint);font-size:13px;text-align:right;}
+.clock small{display:block;color:var(--text-dim);font-size:11px;}
+
+/* ===== Tabs ===== */
+nav.tabs{
+  display:flex;gap:6px;background:var(--surface);border:1px solid var(--line);
+  border-radius:999px;padding:5px;margin-bottom:26px;width:fit-content;
+}
+nav.tabs button{
+  border:none;background:transparent;color:var(--text-dim);
+  font-family:'Chakra Petch',sans-serif;font-size:14px;font-weight:600;
+  padding:9px 20px;border-radius:999px;cursor:pointer;transition:.2s;letter-spacing:.3px;
+}
+nav.tabs button.active{background:var(--mint);color:#062018;box-shadow:0 0 18px var(--mint-dim);}
+nav.tabs button:not(.active):hover{color:var(--text);}
+
+.view{display:none;animation:fadein .35s ease;}
+.view.active{display:block;}
+@keyframes fadein{from{opacity:0;transform:translateY(6px);}to{opacity:1;transform:translateY(0);}}
+
+/* ===== Card ===== */
+.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:22px;}
+.card + .card{margin-top:18px;}
+.card h2{font-family:'Chakra Petch',sans-serif;font-size:15px;margin:0 0 16px;letter-spacing:.4px;color:var(--text);display:flex;align-items:center;gap:8px;}
+.card h2 .dot{width:7px;height:7px;border-radius:50%;background:var(--mint);box-shadow:0 0 8px var(--mint);}
+
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:18px;}
+@media(max-width:820px){.grid2{grid-template-columns:1fr;}}
+
+/* ===== Scanner frame (signature element) ===== */
+.scanner{
+  position:relative;background:#050A14;border-radius:12px;overflow:hidden;
+  aspect-ratio:4/3;border:1px solid var(--line);
+}
+.scanner video{width:100%;height:100%;object-fit:cover;display:block;transform:scaleX(-1);}
+.scanner canvas{position:absolute;top:0;left:0;width:100%;height:100%;transform:scaleX(-1);}
+.scanner .corners span{position:absolute;width:26px;height:26px;border:2px solid var(--mint);opacity:.85;}
+.scanner .corners span:nth-child(1){top:12px;left:12px;border-right:none;border-bottom:none;}
+.scanner .corners span:nth-child(2){top:12px;right:12px;border-left:none;border-bottom:none;}
+.scanner .corners span:nth-child(3){bottom:12px;left:12px;border-right:none;border-top:none;}
+.scanner .corners span:nth-child(4){bottom:12px;right:12px;border-left:none;border-top:none;}
+.scanner .scanline{
+  position:absolute;left:0;right:0;height:2px;
+  background:linear-gradient(90deg,transparent,var(--mint),transparent);
+  box-shadow:0 0 12px var(--mint);top:0;display:none;
+}
+.scanner.live .scanline{display:block;animation:scan 2.4s linear infinite;}
+@keyframes scan{0%{top:4%;}50%{top:94%;}100%{top:4%;}}
+.scanner .placeholder{
+  position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
+  flex-direction:column;gap:8px;color:var(--text-dim);font-family:'JetBrains Mono',monospace;font-size:12px;
+}
+.scanner .placeholder .ico{font-size:30px;opacity:.6;}
+.badge-live{
+  position:absolute;top:10px;left:50%;transform:translateX(-50%);
+  background:#000000aa;border:1px solid var(--mint);color:var(--mint);
+  font-family:'JetBrains Mono',monospace;font-size:11px;padding:3px 10px;border-radius:999px;
+  display:none;align-items:center;gap:6px;
+}
+.scanner.live .badge-live{display:flex;}
+.badge-live .pulse{width:6px;height:6px;border-radius:50%;background:var(--rose);animation:pulse 1s infinite;}
+@keyframes pulse{0%,100%{opacity:1;}50%{opacity:.2;}}
+
+/* ===== Buttons ===== */
+.btnrow{display:flex;gap:10px;margin-top:14px;flex-wrap:wrap;}
+button.btn{
+  font-family:'Chakra Petch',sans-serif;font-weight:600;font-size:13.5px;letter-spacing:.3px;
+  border:1px solid var(--line);background:var(--surface2);color:var(--text);
+  padding:11px 18px;border-radius:9px;cursor:pointer;transition:.15s;display:inline-flex;align-items:center;gap:8px;
+}
+button.btn:hover{border-color:var(--mint);}
+button.btn:disabled{opacity:.4;cursor:not-allowed;}
+button.btn.primary{background:var(--mint);color:#052018;border-color:var(--mint);}
+button.btn.primary:hover{filter:brightness(1.08);}
+button.btn.danger{background:transparent;color:var(--rose);border-color:#5a2230;}
+button.btn.danger:hover{background:#2a1018;}
+button.btn.ghost{background:transparent;}
+button.btn.small{padding:6px 12px;font-size:12px;}
+
+/* ===== Forms ===== */
+label{display:block;font-size:12.5px;color:var(--text-dim);margin-bottom:6px;font-family:'JetBrains Mono',monospace;}
+input[type=text],input[type=date],select{
+  width:100%;background:var(--surface2);border:1px solid var(--line);color:var(--text);
+  padding:10px 12px;border-radius:8px;font-family:'Sarabun',sans-serif;font-size:14px;margin-bottom:14px;
+}
+input:focus,select:focus{outline:none;border-color:var(--mint);}
+
+/* ===== Stat tiles ===== */
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-bottom:18px;}
+@media(max-width:640px){.stats{grid-template-columns:1fr;}}
+.stat{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:18px;}
+.stat .lbl{font-family:'JetBrains Mono',monospace;font-size:11px;color:var(--text-dim);letter-spacing:.5px;}
+.stat .val{font-family:'Chakra Petch',sans-serif;font-size:32px;font-weight:700;margin-top:4px;}
+.stat.total .val{color:var(--violet);}
+.stat.present .val{color:var(--mint);}
+.stat.absent .val{color:var(--rose);}
+
+/* ===== Table ===== */
+table{width:100%;border-collapse:collapse;font-size:13.5px;}
+th{text-align:left;font-family:'JetBrains Mono',monospace;font-size:11px;color:var(--text-dim);
+  letter-spacing:.5px;padding:10px 8px;border-bottom:1px solid var(--line);text-transform:uppercase;}
+td{padding:10px 8px;border-bottom:1px solid #1a2540;}
+tr:hover td{background:#0d1526;}
+.tag{padding:3px 10px;border-radius:999px;font-size:12px;font-family:'JetBrains Mono',monospace;display:inline-block;}
+.tag.ontime{background:#00e5b022;color:var(--mint);}
+.tag.late{background:#ffb02022;color:var(--amber);}
+.tag.absent{background:#ff547022;color:var(--rose);}
+.empty{text-align:center;padding:40px 10px;color:var(--text-dim);font-family:'JetBrains Mono',monospace;font-size:13px;}
+
+.toolbar{display:flex;justify-content:space-between;align-items:end;flex-wrap:wrap;gap:12px;margin-bottom:6px;}
+.toolbar .filters{display:flex;gap:10px;align-items:end;}
+.toolbar .filters div{margin-bottom:0;}
+.toolbar label{margin-bottom:6px;}
+
+/* ===== Toasts ===== */
+#toasts{position:fixed;bottom:22px;right:22px;display:flex;flex-direction:column;gap:10px;z-index:999;max-width:320px;}
+.toast{
+  background:var(--surface2);border:1px solid var(--line);border-left:4px solid var(--mint);
+  padding:12px 16px;border-radius:9px;font-size:13.5px;box-shadow:0 8px 24px #00000066;
+  animation:slidein .25s ease;
+}
+.toast.err{border-left-color:var(--rose);}
+.toast.warn{border-left-color:var(--amber);}
+.toast b{font-family:'Chakra Petch',sans-serif;display:block;font-size:12px;letter-spacing:.4px;margin-bottom:2px;}
+@keyframes slidein{from{opacity:0;transform:translateX(20px);}to{opacity:1;transform:translateX(0);}}
+
+/* ===== Setup notice ===== */
+.notice{background:#2a1a06;border:1px solid #5a3a10;color:#ffcf8a;padding:12px 16px;border-radius:10px;
+  font-size:13px;margin-bottom:18px;font-family:'JetBrains Mono',monospace;}
+
+@media print{
+  nav.tabs,.btnrow,#toasts,.scanner,.no-print{display:none !important;}
+  body{background:#fff;color:#000;}
+  .card{border:1px solid #ccc;background:#fff;}
+  th,td{border-color:#ccc;color:#000;}
+}
+</style>
+</head>
+<body>
+
+<div class="wrap">
+
+  <header class="top">
+    <div class="brand">
+      <div class="mark">FA</div>
+      <div>
+        <h1>FACE // ATTEND</h1>
+        <p>ระบบเช็คชื่อนักศึกษาด้วยใบหน้า</p>
+      </div>
+    </div>
+    <div class="clock" id="clock">--:--:--<small id="dateNow">-</small></div>
+  </header>
+
+  <div id="setupNotice" class="notice" style="display:none;"></div>
+
+  <nav class="tabs">
+    <button class="active" data-view="scan">📷 สแกนเช็คชื่อ</button>
+    <button data-view="register">➕ ลงทะเบียน</button>
+    <button data-view="dashboard">📊 Dashboard</button>
+  </nav>
+
+  <!-- ================= SCAN VIEW ================= -->
+  <section class="view active" id="view-scan">
+    <div class="grid2">
+      <div class="card">
+        <h2><span class="dot"></span>กล้องสแกนใบหน้า</h2>
+        <div class="scanner" id="scanFrame">
+          <video id="scanVideo" autoplay muted playsinline></video>
+          <canvas id="scanCanvas"></canvas>
+          <div class="corners"><span></span><span></span><span></span><span></span></div>
+          <div class="scanline"></div>
+          <div class="badge-live"><span class="pulse"></span>LIVE SCANNING</div>
+          <div class="placeholder" id="scanPlaceholder">
+            <div class="ico">◎</div>
+            <div>กล้องปิดอยู่ — กด "เริ่มสแกน" เพื่อเช็คชื่อ</div>
+          </div>
+        </div>
+        <div class="btnrow">
+          <button class="btn primary" id="btnStartScan">▶ เริ่มสแกน</button>
+          <button class="btn danger" id="btnStopScan" disabled>■ หยุดสแกน</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2><span class="dot"></span>รายการที่สแกนล่าสุด (วันนี้)</h2>
+        <table>
+          <thead><tr><th>เวลา</th><th>รหัส</th><th>ชื่อ</th><th>สถานะ</th></tr></thead>
+          <tbody id="liveLog"><tr><td colspan="4" class="empty">ยังไม่มีการสแกนในเซสชันนี้</td></tr></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= REGISTER VIEW ================= -->
+  <section class="view" id="view-register">
+    <div class="grid2">
+      <div class="card">
+        <h2><span class="dot"></span>ข้อมูลนักศึกษา</h2>
+        <label>รหัสประจำตัวนักศึกษา (Key)</label>
+        <input type="text" id="regId" placeholder="เช่น 6512345678">
+        <label>ชื่อ-นามสกุล</label>
+        <input type="text" id="regName" placeholder="เช่น นายสมชาย ใจดี">
+        <label>ห้อง/สาขา (ไม่บังคับ)</label>
+        <input type="text" id="regClass" placeholder="เช่น พลศึกษา ปี 2 หมู่ 1">
+        <div class="btnrow">
+          <button class="btn primary" id="btnSaveFace" disabled>💾 บันทึกใบหน้า</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2><span class="dot"></span>ถ่ายภาพใบหน้า</h2>
+        <div class="scanner" id="regFrame">
+          <video id="regVideo" autoplay muted playsinline></video>
+          <div class="corners"><span></span><span></span><span></span><span></span></div>
+          <div class="badge-live"><span class="pulse"></span>CAMERA ON</div>
+          <div class="placeholder" id="regPlaceholder">
+            <div class="ico">◎</div>
+            <div>กด "เปิดกล้อง" เพื่อถ่ายภาพลงทะเบียน</div>
+          </div>
+        </div>
+        <div class="btnrow">
+          <button class="btn primary" id="btnOpenRegCam">📷 เปิดกล้อง</button>
+          <button class="btn ghost" id="btnCaptureFace" disabled>◎ จับใบหน้า</button>
+          <button class="btn danger" id="btnCloseRegCam" disabled>✕ ปิดกล้อง</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= DASHBOARD VIEW ================= -->
+  <section class="view" id="view-dashboard">
+    <div class="stats">
+      <div class="stat total"><div class="lbl">นักศึกษาทั้งหมด</div><div class="val" id="statTotal">0</div></div>
+      <div class="stat present"><div class="lbl">เข้าเรียนวันนี้</div><div class="val" id="statPresent">0</div></div>
+      <div class="stat absent"><div class="lbl">ยังไม่มา</div><div class="val" id="statAbsent">0</div></div>
+    </div>
+
+    <div class="card">
+      <div class="toolbar">
+        <h2 style="margin:0;"><span class="dot"></span>รายงานการเข้าเรียน</h2>
+        <div class="filters no-print">
+          <div><label>เลือกวันที่</label><input type="date" id="filterDate"></div>
+          <div class="btnrow" style="margin-top:0;">
+            <button class="btn small" id="btnRefresh">↻ รีเฟรช</button>
+            <button class="btn small" id="btnExportCsv">⬇ ส่งออก CSV</button>
+            <button class="btn small" id="btnPrint">🖨 พิมพ์รายงาน</button>
+          </div>
+        </div>
+      </div>
+      <table>
+        <thead><tr><th>เวลา</th><th>รหัส</th><th>ชื่อ</th><th>ห้อง/สาขา</th><th>สถานะ</th><th class="no-print">จัดการ</th></tr></thead>
+        <tbody id="attTable"><tr><td colspan="6" class="empty">กำลังโหลดข้อมูล...</td></tr></tbody>
+      </table>
+    </div>
+
+    <div class="card no-print">
+      <h2><span class="dot"></span>ฐานข้อมูลนักศึกษา (ใบหน้าที่ลงทะเบียนแล้ว)</h2>
+      <table>
+        <thead><tr><th>รหัส</th><th>ชื่อ</th><th>ห้อง/สาขา</th><th>ลงทะเบียนเมื่อ</th><th>จัดการ</th></tr></thead>
+        <tbody id="studentTable"><tr><td colspan="5" class="empty">กำลังโหลดข้อมูล...</td></tr></tbody>
+      </table>
+    </div>
+  </section>
+
+</div>
+
+<div id="toasts"></div>
+
+<script>
+/* =========================================================
+   CONFIG — แก้ URL นี้เป็น Web App URL ของ Google Apps Script
+   หลัง Deploy > New deployment > Web app (ดู README.md)
+========================================================= */
+const CONFIG = {
+  API_URL: 'https://script.google.com/macros/s/AKfycbzs-n22kQ1TnEkGSiC4Tja_I6uDvBxBRVbWQAwAyqAZVJZDL1DvwNnwTXeXUKKoPYN0/exec',
+  MATCH_THRESHOLD: 0.5,
+  MODEL_URL: 'https://cdn.jsdelivr.net/gh/justadudewhohacks/face-api.js@master/weights'
+};
+
+/* ---------------- Toasts ---------------- */
+function toast(title, msg, type){
+  const el = document.createElement('div');
+  el.className = 'toast' + (type==='error'?' err':type==='warn'?' warn':'');
+  el.innerHTML = `<b>${title}</b>${msg}`;
+  document.getElementById('toasts').appendChild(el);
+  setTimeout(()=>{ el.style.opacity='0'; el.style.transition='.3s'; setTimeout(()=>el.remove(),300); }, 3600);
+}
+
+/* ---------------- Clock ---------------- */
+function tickClock(){
+  const now = new Date();
+  document.getElementById('clock').firstChild.textContent = now.toLocaleTimeString('th-TH');
+  document.getElementById('dateNow').textContent = now.toLocaleDateString('th-TH',{weekday:'long',year:'numeric',month:'long',day:'numeric'});
+}
+setInterval(tickClock,1000); tickClock();
+
+/* ---------------- Tabs ---------------- */
+document.querySelectorAll('nav.tabs button').forEach(btn=>{
+  btn.addEventListener('click',()=>{
+    document.querySelectorAll('nav.tabs button').forEach(b=>b.classList.remove('active'));
+    document.querySelectorAll('.view').forEach(v=>v.classList.remove('active'));
+    btn.classList.add('active');
+    document.getElementById('view-'+btn.dataset.view).classList.add('active');
+    if(btn.dataset.view==='dashboard') loadDashboard();
+    if(btn.dataset.view!=='scan') stopScan();
+    if(btn.dataset.view!=='register') closeRegCam();
+  });
+});
+
+/* ---------------- API helpers ---------------- */
+async function apiGet(params){
+  const url = CONFIG.API_URL + '?' + new URLSearchParams(params).toString();
+  const res = await fetch(url);
+  return res.json();
+}
+async function apiPost(payload){
+  const res = await fetch(CONFIG.API_URL, {method:'POST', body: JSON.stringify(payload)});
+  return res.json();
+}
+function todayStr(){
+  const d = new Date();
+  return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+}
+
+if(CONFIG.API_URL.includes('PASTE_YOUR')){
+  const n = document.getElementById('setupNotice');
+  n.style.display='block';
+  n.innerHTML = '⚠ ยังไม่ได้ตั้งค่า API_URL — เปิดไฟล์ index.html แล้วแก้ตัวแปร CONFIG.API_URL เป็น URL ของ Google Apps Script Web App (ดูขั้นตอนใน README.md)';
+}
+
+/* ---------------- Face-api models ---------------- */
+let modelsReady = false;
+async function loadModels(){
+  if(modelsReady) return;
+  await Promise.all([
+    faceapi.nets.tinyFaceDetector.loadFromUri(CONFIG.MODEL_URL),
+    faceapi.nets.faceLandmark68Net.loadFromUri(CONFIG.MODEL_URL),
+    faceapi.nets.faceRecognitionNet.loadFromUri(CONFIG.MODEL_URL)
+  ]);
+  modelsReady = true;
+}
+
+/* ---------------- Camera helpers ---------------- */
+async function openCamera(videoEl){
+  const stream = await navigator.mediaDevices.getUserMedia({video:{facingMode:'user', width:640, height:480}});
+  videoEl.srcObject = stream;
+  return stream;
+}
+function closeCameraStream(videoEl){
+  const s = videoEl.srcObject;
+  if(s){ s.getTracks().forEach(t=>t.stop()); }
+  videoEl.srcObject = null;
+}
+
+/* =========================================================
+   REGISTER
+========================================================= */
+const regVideo = document.getElementById('regVideo');
+let regStream = null;
+let capturedDescriptor = null;
+
+document.getElementById('btnOpenRegCam').addEventListener('click', async ()=>{
+  try{
+    await loadModels();
+    regStream = await openCamera(regVideo);
+    document.getElementById('regFrame').classList.add('live');
+    document.getElementById('regPlaceholder').style.display='none';
+    document.getElementById('btnOpenRegCam').disabled = true;
+    document.getElementById('btnCaptureFace').disabled = false;
+    document.getElementById('btnCloseRegCam').disabled = false;
+  }catch(e){ toast('เปิดกล้องไม่สำเร็จ', e.message, 'error'); }
+});
+
+document.getElementById('btnCloseRegCam').addEventListener('click', closeRegCam);
+function closeRegCam(){
+  closeCameraStream(regVideo);
+  document.getElementById('regFrame').classList.remove('live');
+  document.getElementById('regPlaceholder').style.display='flex';
+  document.getElementById('btnOpenRegCam').disabled = false;
+  document.getElementById('btnCaptureFace').disabled = true;
+  document.getElementById('btnCloseRegCam').disabled = true;
+}
+
+document.getElementById('btnCaptureFace').addEventListener('click', async ()=>{
+  const det = await faceapi.detectSingleFace(regVideo, new faceapi.TinyFaceDetectorOptions())
+    .withFaceLandmarks().withFaceDescriptor();
+  if(!det){ toast('ไม่พบใบหน้า','กรุณาจัดตำแหน่งใบหน้าให้อยู่ในกรอบแล้วลองอีกครั้ง','warn'); return; }
+  capturedDescriptor = Array.from(det.descriptor);
+  toast('จับใบหน้าสำเร็จ','พร้อมบันทึกข้อมูลแล้ว','');
+  checkRegReady();
+});
+
+['regId','regName'].forEach(id=>{
+  document.getElementById(id).addEventListener('input', checkRegReady);
+});
+function checkRegReady(){
+  const ok = document.getElementById('regId').value.trim() && document.getElementById('regName').value.trim() && capturedDescriptor;
+  document.getElementById('btnSaveFace').disabled = !ok;
+}
+
+document.getElementById('btnSaveFace').addEventListener('click', async ()=>{
+  const id = document.getElementById('regId').value.trim();
+  const name = document.getElementById('regName').value.trim();
+  const cls = document.getElementById('regClass').value.trim();
+  const btn = document.getElementById('btnSaveFace');
+  btn.disabled = true; btn.textContent = 'กำลังบันทึก...';
+  try{
+    const res = await apiPost({action:'register', id, name, class: cls, descriptor: capturedDescriptor});
+    if(res.status === 'success'){
+      toast('ลงทะเบียนสำเร็จ', name + ' (' + id + ')', '');
+      document.getElementById('regId').value='';
+      document.getElementById('regName').value='';
+      document.getElementById('regClass').value='';
+      capturedDescriptor = null;
+      closeRegCam();
+      faceDB = null; // force reload
+    } else {
+      toast('บันทึกไม่สำเร็จ', res.message || res.error || 'unknown error', 'error');
+    }
+  }catch(e){ toast('เชื่อมต่อไม่ได้', e.message, 'error'); }
+  btn.textContent = '💾 บันทึกใบหน้า';
+  checkRegReady();
+});
+
+/* =========================================================
+   SCAN / ATTENDANCE
+========================================================= */
+const scanVideo = document.getElementById('scanVideo');
+const scanCanvas = document.getElementById('scanCanvas');
+let scanStream = null, scanTimer = null, faceDB = null, faceMatcher = null;
+let markedToday = new Set();
+
+async function ensureFaceDB(){
+  if(faceDB) return;
+  const raw = await apiGet({action:'listFaces'});
+  if(raw.error) throw new Error(raw.error);
+  faceDB = raw;
+  const labeled = raw.filter(r=>r.descriptor && r.descriptor.length===128)
+    .map(r=> new faceapi.LabeledFaceDescriptors(r.id, [new Float32Array(r.descriptor)]));
+  faceMatcher = labeled.length ? new faceapi.FaceMatcher(labeled, CONFIG.MATCH_THRESHOLD) : null;
+}
+
+async function ensureTodayAttendance(){
+  const res = await apiGet({action:'listAttendance', date: todayStr()});
+  markedToday = new Set((res||[]).map(r=>String(r.id)));
+}
+
+document.getElementById('btnStartScan').addEventListener('click', async ()=>{
+  const btn = document.getElementById('btnStartScan');
+  btn.disabled = true; btn.textContent = 'กำลังเตรียมระบบ...';
+  try{
+    await loadModels();
+    await ensureFaceDB();
+    await ensureTodayAttendance();
+    if(!faceMatcher){ toast('ยังไม่มีข้อมูลใบหน้า','กรุณาลงทะเบียนนักศึกษาก่อนเริ่มสแกน','warn'); btn.disabled=false; btn.textContent='▶ เริ่มสแกน'; return; }
+    scanStream = await openCamera(scanVideo);
+    document.getElementById('scanFrame').classList.add('live');
+    document.getElementById('scanPlaceholder').style.display='none';
+    document.getElementById('btnStopScan').disabled = false;
+    scanVideo.addEventListener('loadedmetadata', sizeCanvas, {once:true});
+    scanTimer = setInterval(scanLoop, 800);
+  }catch(e){ toast('เริ่มสแกนไม่สำเร็จ', e.message, 'error'); }
+  btn.textContent = '▶ เริ่มสแกน';
+});
+
+function sizeCanvas(){
+  scanCanvas.width = scanVideo.videoWidth;
+  scanCanvas.height = scanVideo.videoHeight;
+}
+
+document.getElementById('btnStopScan').addEventListener('click', stopScan);
+function stopScan(){
+  if(scanTimer){ clearInterval(scanTimer); scanTimer=null; }
+  closeCameraStream(scanVideo);
+  document.getElementById('scanFrame').classList.remove('live');
+  document.getElementById('scanPlaceholder').style.display='flex';
+  document.getElementById('btnStartScan').disabled = false;
+  document.getElementById('btnStopScan').disabled = true;
+  const ctx = scanCanvas.getContext('2d');
+  ctx && ctx.clearRect(0,0,scanCanvas.width,scanCanvas.height);
+}
+
+async function scanLoop(){
+  if(!scanVideo.videoWidth) return;
+  const dets = await faceapi.detectAllFaces(scanVideo, new faceapi.TinyFaceDetectorOptions())
+    .withFaceLandmarks().withFaceDescriptors();
+  const ctx = scanCanvas.getContext('2d');
+  ctx.clearRect(0,0,scanCanvas.width,scanCanvas.height);
+  for(const d of dets){
+    const match = faceMatcher.findBestMatch(d.descriptor);
+    const box = d.detection.box;
+    const known = match.label !== 'unknown';
+    ctx.strokeStyle = known ? '#00E5B0' : '#FF5470';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(box.x, box.y, box.width, box.height);
+    const student = known ? faceDB.find(s=>s.id===match.label) : null;
+    const label = student ? student.name : 'ไม่รู้จัก';
+    ctx.font = '14px JetBrains Mono';
+    ctx.fillStyle = known ? '#00E5B0' : '#FF5470';
+    ctx.fillText(label, box.x, box.y - 8);
+    if(known) handleMatch(student);
+  }
+}
+
+async function handleMatch(student){
+  if(markedToday.has(String(student.id))) return;
+  markedToday.add(String(student.id)); // optimistic lock to prevent spamming
+  try{
+    const res = await apiPost({action:'attendance', id: student.id, name: student.name, class: student.class});
+    if(res.status==='success'){
+      toast('บันทึกสำเร็จ', student.name + ' • ' + res.time, '');
+      addLiveLog(res.time, student.id, student.name, res.attendStatus);
+    } else if(res.status==='duplicate'){
+      toast('เช็คชื่อไปแล้ว', res.message, 'warn');
+    } else {
+      toast('บันทึกไม่สำเร็จ', res.message||res.error||'', 'error');
+      markedToday.delete(String(student.id));
+    }
+  }catch(e){ markedToday.delete(String(student.id)); }
+}
+
+function addLiveLog(time,id,name,status){
+  const tbody = document.getElementById('liveLog');
+  if(tbody.querySelector('.empty')) tbody.innerHTML='';
+  const tr = document.createElement('tr');
+  tr.innerHTML = `<td>${time}</td><td>${id}</td><td>${name}</td><td>${statusTag(status)}</td>`;
+  tbody.prepend(tr);
+}
+function statusTag(status){
+  if(status==='สาย') return '<span class="tag late">สาย</span>';
+  if(status==='ขาด') return '<span class="tag absent">ขาด</span>';
+  return '<span class="tag ontime">เข้าเรียน</span>';
+}
+
+/* =========================================================
+   DASHBOARD
+========================================================= */
+document.getElementById('filterDate').value = todayStr();
+document.getElementById('btnRefresh').addEventListener('click', loadDashboard);
+document.getElementById('filterDate').addEventListener('change', loadDashboard);
+document.getElementById('btnPrint').addEventListener('click', ()=>window.print());
+
+let currentAttendanceData = [];
+
+async function loadDashboard(){
+  const date = document.getElementById('filterDate').value || todayStr();
+  document.getElementById('attTable').innerHTML = '<tr><td colspan="6" class="empty">กำลังโหลดข้อมูล...</td></tr>';
+  document.getElementById('studentTable').innerHTML = '<tr><td colspan="5" class="empty">กำลังโหลดข้อมูล...</td></tr>';
+  try{
+    const [att, students] = await Promise.all([
+      apiGet({action:'listAttendance', date}),
+      apiGet({action:'listStudents'})
+    ]);
+    currentAttendanceData = att || [];
+    renderAttendance(currentAttendanceData);
+    renderStudents(students || []);
+    document.getElementById('statTotal').textContent = (students||[]).length;
+    document.getElementById('statPresent').textContent = (att||[]).length;
+    document.getElementById('statAbsent').textContent = Math.max((students||[]).length - (att||[]).length, 0);
+  }catch(e){
+    document.getElementById('attTable').innerHTML = '<tr><td colspan="6" class="empty">โหลดข้อมูลไม่สำเร็จ: '+e.message+'</td></tr>';
+  }
+}
+
+function renderAttendance(rows){
+  const tbody = document.getElementById('attTable');
+  if(!rows.length){ tbody.innerHTML = '<tr><td colspan="6" class="empty">ไม่มีข้อมูลในวันที่เลือก</td></tr>'; return; }
+  tbody.innerHTML = rows.map(r=>`
+    <tr>
+      <td>${r.time}</td><td>${r.id}</td><td>${r.name}</td><td>${r.class||'-'}</td>
+      <td>
+        <select class="statusSel no-print" data-rid="${r.recordId}" style="margin:0;padding:4px 8px;font-size:12px;">
+          <option value="เข้าเรียน" ${r.status==='เข้าเรียน'?'selected':''}>เข้าเรียน</option>
+          <option value="สาย" ${r.status==='สาย'?'selected':''}>สาย</option>
+          <option value="ขาด" ${r.status==='ขาด'?'selected':''}>ขาด</option>
+        </select>
+        <span class="print-only" style="display:none;">${r.status}</span>
+      </td>
+      <td class="no-print"><button class="btn small danger" data-del="${r.recordId}">ลบ</button></td>
+    </tr>`).join('');
+  tbody.querySelectorAll('.statusSel').forEach(sel=>{
+    sel.addEventListener('change', async ()=>{
+      const res = await apiPost({action:'updateAttendance', recordId: sel.dataset.rid, status: sel.value});
+      if(res.status==='success') toast('อัปเดตแล้ว','เปลี่ยนสถานะเรียบร้อย','');
+    });
+  });
+  tbody.querySelectorAll('[data-del]').forEach(b=>{
+    b.addEventListener('click', async ()=>{
+      if(!confirm('ยืนยันการลบรายการนี้?')) return;
+      const res = await apiPost({action:'deleteAttendance', recordId: b.dataset.del});
+      if(res.status==='success'){ toast('ลบแล้ว','ลบรายการเรียบร้อย',''); loadDashboard(); }
+    });
+  });
+}
+
+function renderStudents(rows){
+  const tbody = document.getElementById('studentTable');
+  if(!rows.length){ tbody.innerHTML = '<tr><td colspan="5" class="empty">ยังไม่มีนักศึกษาลงทะเบียน</td></tr>'; return; }
+  tbody.innerHTML = rows.map(s=>`
+    <tr>
+      <td>${s.id}</td><td>${s.name}</td><td>${s.class||'-'}</td>
+      <td>${s.registeredAt ? new Date(s.registeredAt).toLocaleString('th-TH') : '-'}</td>
+      <td><button class="btn small danger" data-delstu="${s.id}">ลบ</button></td>
+    </tr>`).join('');
+  tbody.querySelectorAll('[data-delstu]').forEach(b=>{
+    b.addEventListener('click', async ()=>{
+      if(!confirm('ลบนักศึกษาคนนี้และข้อมูลใบหน้าถาวร?')) return;
+      const res = await apiPost({action:'deleteStudent', id: b.dataset.delstu});
+      if(res.status==='success'){ toast('ลบแล้ว','ลบข้อมูลนักศึกษาเรียบร้อย',''); faceDB=null; loadDashboard(); }
+    });
+  });
+}
+
+document.getElementById('btnExportCsv').addEventListener('click', ()=>{
+  if(!currentAttendanceData.length){ toast('ไม่มีข้อมูล','ไม่มีรายการให้ส่งออกในวันที่เลือก','warn'); return; }
+  const header = 'เวลา,รหัส,ชื่อ,ห้อง/สาขา,สถานะ\n';
+  const body = currentAttendanceData.map(r=>[r.time,r.id,r.name,r.class||'',r.status].map(v=>`"${String(v).replace(/"/g,'""')}"`).join(',')).join('\n');
+  const blob = new Blob(['\ufeff'+header+body], {type:'text/csv;charset=utf-8;'});
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'attendance_' + (document.getElementById('filterDate').value||todayStr()) + '.csv';
+  a.click();
+});
+</script>
+</body>
+</html>
