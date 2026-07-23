@@ -322,7 +322,7 @@ tr:hover td{background:#0d1526;}
    หลัง Deploy > New deployment > Web app (ดู README.md)
 ========================================================= */
 const CONFIG = {
-  API_URL: 'https://script.google.com/macros/s/AKfycbzs-n22kQ1TnEkGSiC4Tja_I6uDvBxBRVbWQAwAyqAZVJZDL1DvwNnwTXeXUKKoPYN0/exec',
+  API_URL: 'PASTE_YOUR_APPS_SCRIPT_WEB_APP_URL_HERE',
   MATCH_THRESHOLD: 0.5,
   MODEL_URL: 'https://cdn.jsdelivr.net/gh/justadudewhohacks/face-api.js@master/weights'
 };
@@ -592,6 +592,19 @@ document.getElementById('btnPrint').addEventListener('click', ()=>window.print()
 
 let currentAttendanceData = [];
 
+/* ---- Admin auth for delete actions ---- */
+let adminSessionPassword = null;
+function askAdminPassword(){
+  if(adminSessionPassword) return adminSessionPassword;
+  const p = window.prompt('การลบข้อมูลต้องยืนยันสิทธิ์เจ้าของระบบ\nกรุณากรอกรหัสผ่านผู้ดูแลระบบ:');
+  if(p) adminSessionPassword = p;
+  return p;
+}
+function handleUnauthorized(res){
+  adminSessionPassword = null;
+  toast('ไม่มีสิทธิ์ดำเนินการ', res.message || 'รหัสผ่านผู้ดูแลระบบไม่ถูกต้อง', 'error');
+}
+
 async function loadDashboard(){
   const date = document.getElementById('filterDate').value || todayStr();
   document.getElementById('attTable').innerHTML = '<tr><td colspan="6" class="empty">กำลังโหลดข้อมูล...</td></tr>';
@@ -637,8 +650,12 @@ function renderAttendance(rows){
   tbody.querySelectorAll('[data-del]').forEach(b=>{
     b.addEventListener('click', async ()=>{
       if(!confirm('ยืนยันการลบรายการนี้?')) return;
-      const res = await apiPost({action:'deleteAttendance', recordId: b.dataset.del});
+      const pass = askAdminPassword();
+      if(!pass) return;
+      const res = await apiPost({action:'deleteAttendance', recordId: b.dataset.del, adminPassword: pass});
       if(res.status==='success'){ toast('ลบแล้ว','ลบรายการเรียบร้อย',''); loadDashboard(); }
+      else if(res.status==='unauthorized'){ handleUnauthorized(res); }
+      else { toast('ลบไม่สำเร็จ', res.message||res.error||'', 'error'); }
     });
   });
 }
@@ -655,8 +672,12 @@ function renderStudents(rows){
   tbody.querySelectorAll('[data-delstu]').forEach(b=>{
     b.addEventListener('click', async ()=>{
       if(!confirm('ลบนักศึกษาคนนี้และข้อมูลใบหน้าถาวร?')) return;
-      const res = await apiPost({action:'deleteStudent', id: b.dataset.delstu});
+      const pass = askAdminPassword();
+      if(!pass) return;
+      const res = await apiPost({action:'deleteStudent', id: b.dataset.delstu, adminPassword: pass});
       if(res.status==='success'){ toast('ลบแล้ว','ลบข้อมูลนักศึกษาเรียบร้อย',''); faceDB=null; loadDashboard(); }
+      else if(res.status==='unauthorized'){ handleUnauthorized(res); }
+      else { toast('ลบไม่สำเร็จ', res.message||res.error||'', 'error'); }
     });
   });
 }
